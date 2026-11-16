@@ -50,6 +50,10 @@
   ];
 
   const TRANSIT = new Set(["flight", "commute", "airport"]);
+  /* blocks whose place was deleted go to "Unassigned": gray, fixed, and gone again once nothing uses it.
+     Its gray isn't offered in the color palette. */
+  const UNASSIGNED = "unassigned",
+    UNASSIGNED_COLOR = "#8e8e93";
 
   /* A blank starting trip: 7 empty days from today. Replaced when a saved file is opened. */
   function blankTrip() {
@@ -159,6 +163,22 @@
 
   const shown = (b) => !(/^hotel$/i.test(b.label || "") && !b.desc);
 
+  /* Unavailable time, drawn as diagonal stripes behind the schedule: the empty early morning (5–8 am)
+     before a day's first block and the empty late night (11 pm–midnight) after its last. Only on days
+     with two or more blocks (plain Hotel filler doesn't count). */
+  const AM_END = 8,
+    PM_START = 23;
+  function offHours(d) {
+    const real = d.blocks.filter((b) => !isFiller(b));
+    if (real.length < 2) return [];
+    const first = Math.min(...real.map((b) => b.s)),
+      last = Math.max(...real.map((b) => b.e)),
+      out = [];
+    if (first > H0 + 1e-9) out.push([H0, Math.min(AM_END, first)]);
+    if (last < H1 - 1e-9) out.push([Math.max(PM_START, last), H1]);
+    return out;
+  }
+
   /* place a block, trimming whatever it covers on that day */
   function apply(day, nb) {
     const out = [];
@@ -254,7 +274,7 @@
       const n = nightOf(S.days[k]);
       if (n && !TRANSIT.has(n)) return n;
     }
-    const p = S.places.find((x) => !TRANSIT.has(x.id) && x.id !== "home");
+    const p = S.places.find((x) => !TRANSIT.has(x.id) && x.id !== "home" && x.id !== UNASSIGNED);
     return p ? p.id : "home";
   }
 
@@ -330,15 +350,44 @@
     $("start").value = S.start;
   }
 
+  /* blocks whose place was deleted, in trip order */
+  function unassignedBlocks() {
+    const out = [];
+    S.days.forEach((d, j) => sorted(d).forEach((b) => b.p === UNASSIGNED && out.push({ j, b })));
+    return out;
+  }
+
   function renderLegend() {
-    const used = new Set(S.days.flatMap((d) => d.blocks.map((b) => b.p)));
+    const ua = unassignedBlocks().length;
     $("legend").innerHTML =
+      // Unassigned isn't a place: it goes first, as a count of blocks to fix, and steps through them
+      (ua
+        ? `<button type="button" class="chip ua" data-ua title="Blocks whose place was deleted. Click to go to the next one." aria-label="${ua} unassigned block${ua === 1 ? "" : "s"}. Go to the next one."><span class="ua-dot" aria-hidden="true"></span><span class="nm">${ua} unassigned</span></button>`
+        : "") +
       S.places
+        .filter((p) => p.id !== UNASSIGNED)
         .map(
           (p) =>
-            `<span class="chip"><button type="button" class="sw" data-pcb="${p.id}" style="--c:${p.color}" aria-haspopup="dialog" aria-label="Name and color for ${esc(p.name)}"></button><span class="nm">${esc(p.name)}</span></span>`,
+            `<span class="chip"><button type="button" class="sw" data-pcb="${p.id}" style="--c:${p.color}" aria-haspopup="dialog" aria-label="Name and color for ${esc(p.name)}"></button><button type="button" class="nm" data-pcb="${p.id}" tabindex="-1">${esc(p.name)}</button></span>`,
         )
-        .join("") + `<button type="button" class="chip add-place" data-addplace>+ Add place</button>`;
+        .join("") +
+      `<button type="button" class="chip add-place" data-addplace>+ Add place</button>`;
+  }
+
+  /* clicking the Unassigned chip goes to the next unassigned block: highlighted on the schedule, its row
+     in the day cards scrolled into view with its place menu focused (Enter or Space opens it) */
+  let uaNext = 0;
+  function nextUnassigned() {
+    const list = unassignedBlocks();
+    if (!list.length) return;
+    const k = uaNext % list.length,
+      { j, b } = list[k];
+    uaNext = k + 1;
+    focusBlock(j, b.id, false);
+    revealRow(j, b.id);
+    const ps = document.querySelector(`.pi[data-pi="${b.id}"] [data-pp]`);
+    if (ps) ps.focus({ preventScroll: true });
+    setStatus(`Unassigned block ${k + 1} of ${list.length}: pick a place for it.`, false, 4000);
   }
 
   function renderDays() {
@@ -458,12 +507,30 @@
     html += `</div>`;
     S.days.forEach((d, j) => {
       html += `<div class="col${sel.d === j ? " colhl" : ""}" data-col="${j}" style="grid-row:4;grid-column:${j + 2};height:${h}px">`;
+      const off = offHours(d);
+      for (const [a, z] of off)
+        html += `<div class="unav" style="top:${(a - H0) * HH}px;height:${(z - a) * HH}px" aria-hidden="true"></div>`;
       for (const b of d.blocks) {
+        // plain Hotel filler gives way to the striped early-morning / late-night time
+        let s = b.s,
+          e = b.e;
+        if (isFiller(b))
+          for (const [a, z] of off) {
+            if (a <= s + 1e-9 && z > s) s = Math.min(e, z);
+            if (z >= e - 1e-9 && a < e) e = Math.max(s, a);
+          }
+        if (e - s < 0.25 - 1e-9) continue;
         const p = place(b.p),
-          top = (b.s - H0) * HH,
-          ht = (b.e - b.s) * HH;
-        const small = ht < HH * 1.4;
-        html += `<button class="blk${small ? " sm" : ""}${isFiller(b) ? " filler" : ""}${sel.id === b.id ? " sel" : ""}${flash === b.id ? " flash" : ""}${msel.has(b.id) ? " msel" : ""}" data-b="${b.id}" data-d="${j}" style="top:${top + 1}px;height:${ht - 2}px;background:${p.color};color:${ink(p.color)}" aria-label="${esc(b.label || p.name)} ${fmtT(b.s)} to ${fmtT(b.e)}"><span class="rz rz-top" aria-hidden="true"></span><span class="n">${esc(b.label || p.name)}</span>${ht >= HH * 1.9 ? `<span class="t">${fmtT(b.s)}–${fmtT(b.e)}</span>` : ""}<span class="rz rz-bot" aria-hidden="true"></span></button>`;
+          top = (s - H0) * HH,
+          ht = (e - s) * HH,
+          small = ht < HH * 1.4,
+          // fit the text inside the block: padding top and bottom, as many name lines as there's room for
+          pad = ht >= 22 ? 4 : 1,
+          room = ht - 2 - pad * 2,
+          lh = small ? 12.5 : 15,
+          showT = room >= lh + 13,
+          lines = Math.max(1, Math.floor((room - (showT ? 13 : 0)) / lh));
+        html += `<button class="blk${small ? " sm" : ""}${isFiller(b) ? " filler" : ""}${sel.id === b.id ? " sel" : ""}${flash === b.id ? " flash" : ""}${msel.has(b.id) ? " msel" : ""}" data-b="${b.id}" data-d="${j}" style="top:${top + 1}px;height:${ht - 2}px;--pad:${pad}px;--lc:${lines};background:${p.color};color:${ink(p.color)}" aria-label="${esc(b.label || p.name)} ${fmtT(b.s)} to ${fmtT(b.e)}" title="${esc(b.label || p.name)} · ${fmtT(b.s)}–${fmtT(b.e)}"><span class="rz rz-top" aria-hidden="true"></span>${room >= 10 ? `<span class="n">${esc(b.label || p.name)}</span>` : ""}${showT ? `<span class="t">${fmtT(s)}–${fmtT(e)}</span>` : ""}<span class="rz rz-bot" aria-hidden="true"></span></button>`;
       }
       html += `</div>`;
     });
@@ -1673,7 +1740,7 @@
   function closePop(refocus = true) {
     if (!pop) return;
     // a place name typed but not yet applied (closed with Esc or a click elsewhere) still counts
-    const nameField = pop.kind === "color" && $("pop").querySelector("[data-pname]");
+    const nameField = pop.kind === "color" && !pop.state.deleted && $("pop").querySelector("[data-pname]");
     if (nameField) renameCommit(nameField);
     const a = pop.anchor;
     a.removeAttribute("aria-expanded");
@@ -1781,7 +1848,7 @@
     return st.items
       .map(
         (it) =>
-          `<button type="button" class="lo${it.v === st.cur ? " on" : ""}" data-lv="${esc(it.v)}" role="option" aria-selected="${it.v === st.cur}">${it.color ? `<span class="dot" style="--c:${it.color}"></span>` : ""}<span>${esc(it.label)}</span></button>`,
+          `${it.color ? `<div class="lrow">` : ""}<button type="button" class="lo${it.v === st.cur ? " on" : ""}${it.v === UNASSIGNED ? " ua" : ""}" data-lv="${esc(it.v)}" role="option" aria-selected="${it.v === st.cur}">${it.color ? `<span class="dot" style="--c:${it.color}"></span>` : ""}<span>${esc(it.label)}</span></button>${it.color && it.v !== UNASSIGNED ? `<button type="button" class="lo-ed" data-ledit="${esc(it.v)}" tabindex="-1" aria-label="Edit name and color of ${esc(it.label)}" title="Edit name and color">${PENCIL}</button>` : it.color ? `<span class="lo-ed" aria-hidden="true"></span>` : ""}${it.color ? `</div>` : ""}`,
       )
       .join("");
   }
@@ -1793,8 +1860,28 @@
       label: o.textContent,
       color: placeSel ? (S.places.find((p) => p.id === o.value) || {}).color : null,
     }));
-    if (placeSel) items.push({ v: "__new", label: "New place…", color: null });
+    if (placeSel) {
+      // Unassigned goes first, in the warning color, like its chip in the legend
+      const k = items.findIndex((it) => it.v === UNASSIGNED);
+      if (k > 0) items.unshift(items.splice(k, 1)[0]);
+      items.push({ v: "__new", label: "New place…", color: null });
+    }
     openPop(sel, "list", { sel, items, cur: sel.value });
+  }
+
+  /* finds a row's place menu again after the page re-renders */
+  function selFinder(sel) {
+    const pi = sel.closest(".pi");
+    return pi.classList.contains("draft")
+      ? () => document.querySelector(`.pi.draft[data-dd="${pi.dataset.dd}"] [data-dp]`)
+      : () => document.querySelector(`.pi[data-pi="${pi.dataset.pi}"] [data-pp]`);
+  }
+  /* the pencil next to a place in a row's menu: edit that place's name and color right there */
+  function editFromList(id) {
+    const sel = pop.state.sel,
+      find = selFinder(sel);
+    closePop(false);
+    openPlace(find() || sel, id, true, find);
   }
 
   function pickList(v) {
@@ -1803,10 +1890,7 @@
     if (v === "__new") {
       // make the place, put this row (or draft) in it, then open its popover so it can be named
       const id = addPlace(),
-        pi = sel.closest(".pi"),
-        find = pi.classList.contains("draft")
-          ? () => document.querySelector(`.pi.draft[data-dd="${pi.dataset.dd}"] [data-dp]`)
-          : () => document.querySelector(`.pi[data-pi="${pi.dataset.pi}"] [data-pp]`);
+        find = selFinder(sel);
       const o = document.createElement("option");
       o.value = id;
       o.textContent = place(id).name;
@@ -1910,6 +1994,7 @@
     inp.dispatchEvent(new Event("change", { bubbles: true }));
   }
 
+  const PENCIL = `<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M11.2 2.3a1.6 1.6 0 0 1 2.3 2.3l-7.9 7.9-3.1.8.8-3.1z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
   const PALETTE = [
     "#ff453a",
     "#ff9f0a",
@@ -1931,7 +2016,6 @@
     "#3b8fd4",
     "#f5f5f7",
     "#c7c7cc",
-    "#8e8e93",
     "#636366",
     "#48484a",
     "#2c2c2e",
@@ -1940,7 +2024,7 @@
   function colorHTML() {
     const cur = (pop.state.cur || "").toLowerCase();
     return `<input type="text" class="cp-name" data-pname value="${esc(place(pop.state.placeId).name)}" aria-label="Place name (renames it everywhere)" placeholder="Place name"><div class="cp-g">${PALETTE.map((c) => `<button type="button" class="cs${c === cur ? " on" : ""}" data-cs="${c}" style="--c:${c}" aria-label="${c}"></button>`).join("")}</div>
-    <div class="cp-f"><span class="cp-now" style="--c:${cur || "#888"}"></span><span class="cp-hex">${cur.toUpperCase()}</span><label class="cp-more">More colors<input type="color" data-cmore value="${cur || "#888888"}"></label></div>`;
+    <div class="cp-f"><span class="cp-now" style="--c:${cur || "#888"}"></span><span class="cp-hex">${cur.toUpperCase()}</span><label class="cp-more">More colors<input type="color" data-cmore value="${cur || "#888888"}"></label></div><button type="button" class="cp-del" data-pldel>Delete place</button>`;
   }
 
   /* a place's popover: rename it (everywhere) and pick its color. Opened from its legend dot, or from a
@@ -1954,6 +2038,32 @@
       n.focus();
       n.select();
     }
+  }
+  /* any place can be deleted from its popover; blocks (and unsaved new rows) that used it become Unassigned */
+  function placeUsed(id) {
+    return (
+      S.days.some((d) => d.blocks.some((b) => b.p === id)) ||
+      Object.values(drafts).some((list) => [].concat(list || []).some((dr) => dr && dr.p === id))
+    );
+  }
+  function deletePlace(id) {
+    if (id === UNASSIGNED) return;
+    const name = place(id).name,
+      used = placeUsed(id);
+    pop.state.deleted = true;
+    closePop(false);
+    S.places = S.places.filter((p) => p.id !== id);
+    if (used) {
+      if (!S.places.some((p) => p.id === UNASSIGNED))
+        S.places.push({ id: UNASSIGNED, name: "Unassigned", color: UNASSIGNED_COLOR });
+      for (const d of S.days) for (const b of d.blocks) if (b.p === id) b.p = UNASSIGNED;
+      for (const dr of Object.values(drafts)) if (dr && dr.p === id) dr.p = UNASSIGNED;
+    }
+    changed(true);
+    renderLegend();
+    renderDays();
+    renderBoard();
+    setStatus(`Deleted ${name}.${used ? " Its blocks are now Unassigned." : ""} Undo brings it back.`, false, 5000);
   }
   function openColor(btn) {
     openPlace(btn, btn.dataset.pcb, false);
@@ -2016,6 +2126,14 @@
     }
     if (t.dataset.lv != null) {
       pickList(t.dataset.lv);
+      return;
+    }
+    if (t.dataset.ledit != null) {
+      editFromList(t.dataset.ledit);
+      return;
+    }
+    if (t.dataset.pldel != null) {
+      deletePlace(pop.state.placeId);
       return;
     }
     if (t.dataset.lka != null) {
@@ -2262,6 +2380,8 @@
   }
 
   function changed(save) {
+    if (S.places.some((p) => p.id === UNASSIGNED) && !placeUsed(UNASSIGNED))
+      S.places = S.places.filter((p) => p.id !== UNASSIGNED);
     snap();
     dirty = true;
     fileDirty = true;
@@ -2677,6 +2797,10 @@
     }
     if (t.dataset.jump != null) {
       markDay(+t.dataset.jump, true);
+      return;
+    }
+    if (t.dataset.ua != null) {
+      nextUnassigned();
       return;
     }
     if (t.dataset.addplace != null) {

@@ -471,6 +471,24 @@ body::before {
   background: none;
   padding: 0;
   font-size: inherit;
+  font-weight: inherit;
+  color: inherit;
+  text-align: left;
+}
+/* the legend name opens the same name-and-color popover as its dot */
+.legend button.nm {
+  flex: 1 1 auto;
+  cursor: pointer;
+}
+.legend button.nm:hover {
+  background: none;
+  color: var(--fg);
+  text-decoration: underline;
+  text-decoration-color: rgb(var(--ov) / 0.35);
+  text-underline-offset: 3px;
+}
+.legend button.nm:active {
+  transform: none;
 }
 
 /* Theme toggle: round button left of New, sun in dark mode, moon in light mode */
@@ -1106,7 +1124,7 @@ body::before {
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 1px 5px;
+  padding: var(--pad, 4px) 7px; /* keeps the text off the block's edges */
   font-size: 13px;
   font-weight: 500;
   letter-spacing: -0.01em;
@@ -1170,7 +1188,33 @@ body::before {
   letter-spacing: 0.01em;
 }
 .blk .n {
-  display: block;
+  /* as many lines as fit (set per block), then an ellipsis */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--lc, 2);
+  line-clamp: var(--lc, 2);
+  overflow: hidden;
+  max-width: 100%;
+  overflow-wrap: break-word;
+  flex: none;
+}
+.blk.sm .n {
+  line-height: 12.5px;
+}
+.blk:not(.sm) .n {
+  line-height: 15px;
+}
+/* unavailable time: diagonal stripes behind the blocks, early morning and late night */
+.unav {
+  position: absolute;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgb(var(--ov) / 0.09) 0 1.5px,
+    transparent 1.5px 9px
+  );
 }
 .blk .t {
   display: block;
@@ -1548,6 +1592,31 @@ body::before {
   border-bottom: 1.75px solid var(--fg);
   transform: translateY(-70%) rotate(-45deg);
 }
+/* place menus: a pencil beside each place edits its name and color */
+.lrow {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.lrow .lo {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.lo-ed {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  color: var(--faint);
+}
+.lo-ed:hover {
+  background: rgb(var(--ov) / 0.12);
+  color: var(--fg);
+}
 .lo .dot {
   width: 10px;
   height: 10px;
@@ -1652,6 +1721,22 @@ body::before {
   cursor: pointer;
   width: 100%;
   height: 100%;
+}
+
+.cp-del {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  padding: 7px 12px;
+  border-radius: 980px;
+  background: rgb(var(--ov) / 0.06);
+  color: var(--red);
+  font-size: 13px;
+  font-weight: 500;
+}
+.cp-del:hover {
+  background: rgb(var(--ov) / 0.12);
+  color: var(--red);
 }
 
 /* "Discard changes?" dialog: dims the page, asks Save or Discard */
@@ -1798,6 +1883,7 @@ body::before {
   .viewonly #ttl,
   .viewonly .datebtn,
   .viewonly .legend .sw,
+  .viewonly .legend .nm,
   .viewonly .ckc {
     pointer-events: none;
   }
@@ -1963,4 +2049,47 @@ body::before {
   .date .donetag {
     margin: 0 0 0 10px;
   }
+}
+
+/* "Unassigned": a to-do, not a place. First in the legend, dashed, in the warning color, with a count */
+.legend .chip.ua {
+  flex: none;
+  min-width: 0;
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--warn);
+  border: 0;
+  color: var(--warn);
+  font-weight: 600;
+  padding: 4px 14px 4px 6px;
+  background-image: none;
+  outline-offset: 2px;
+}
+@supports (background: color-mix(in srgb, red, blue)) {
+  .legend .chip.ua {
+    box-shadow: none;
+    border: 1.5px dashed var(--warn);
+    padding: 2.5px 12.5px 2.5px 4.5px;
+    background: color-mix(in srgb, var(--warn) 10%, transparent);
+  }
+  .legend .chip.ua:hover {
+    background: color-mix(in srgb, var(--warn) 18%, transparent);
+  }
+}
+.legend .chip.ua .nm {
+  color: inherit;
+}
+.ua-dot {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px #8e8e93;
+}
+/* Unassigned in a row's place menu: first, its text in the warning color */
+.lo.ua {
+  color: var(--warn);
+}
+.lo.ua .dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px #8e8e93;
 }
