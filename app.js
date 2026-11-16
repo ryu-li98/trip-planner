@@ -1089,6 +1089,11 @@
 
   function markDay(i, scroll) {
     sel.d = i;
+    // highlight that day's column (and its header) on the schedule too
+    document.querySelectorAll(".col.colhl, .dh.colhl").forEach((e) => e.classList.remove("colhl"));
+    document
+      .querySelectorAll(`.col[data-col="${i}"], .dh[data-jump="${i}"]`)
+      .forEach((e) => e.classList.add("colhl"));
     document.querySelectorAll(".day.hl").forEach((e) => e.classList.remove("hl"));
     const el = $("day-" + i);
     if (el) {
