@@ -2093,3 +2093,311 @@ body::before {
   background: transparent;
   box-shadow: inset 0 0 0 1.5px #8e8e93;
 }
+
+/* ===== 12. Online trips (cloud.js): account, trips menu, sharing, who's here ===== */
+.fbtns .acct-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.fbtns .acct-btn.signed {
+  width: 31px;
+  height: 31px;
+  padding: 0;
+  border-radius: 50%;
+  justify-content: center;
+  background: transparent;
+}
+.av {
+  --pc: #8e8e93;
+  flex: none;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--pc);
+  color: #000;
+  font-size: 12.5px;
+  font-weight: 650;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.av img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.av-lg {
+  width: 38px;
+  height: 38px;
+  font-size: 16px;
+}
+.acct-btn.signed .av {
+  box-shadow: 0 0 0 2px rgb(var(--ov) / 0.14);
+}
+.acct-btn.signed:hover .av {
+  box-shadow: 0 0 0 2px rgb(var(--ov) / 0.4);
+}
+/* people looking at this trip right now: a ring in their color */
+.peers {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 2px;
+}
+.peers[hidden] {
+  display: none;
+}
+.fbtns .peer {
+  padding: 0;
+  background: transparent;
+  border-radius: 50%;
+  margin-left: -6px;
+}
+.fbtns .peer:first-child {
+  margin-left: 0;
+}
+.peer .av {
+  width: 29px;
+  height: 29px;
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 3.5px var(--pc);
+}
+.peer:hover .av {
+  transform: translateY(-1px);
+}
+/* "Kalina is here" on the day card she's looking at */
+.day {
+  position: relative;
+}
+.pres-tags {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  display: flex;
+  gap: 6px;
+  pointer-events: none;
+}
+.pres-tag {
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 3px 9px 3px 8px;
+  border-radius: 980px;
+  color: var(--pc);
+  background: rgb(var(--ov) / 0.07);
+  box-shadow: inset 0 0 0 1px var(--pc);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.pres-tag::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pc);
+}
+
+/* menus from Open and the account button: same frosted panel as the app's dropdowns */
+.pop.cmenu {
+  padding: 6px;
+  min-width: 250px;
+  max-width: min(360px, calc(100vw - 16px));
+  max-height: min(70vh, 520px);
+  overflow-y: auto;
+}
+.cm-h {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--faint);
+  padding: 8px 12px 4px;
+}
+.cm-trip,
+.cm-act {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border-radius: 9px;
+  background: transparent;
+  padding: 8px 12px 8px 30px;
+  position: relative;
+  font-size: 14px;
+  font-weight: 400;
+}
+.cm-act {
+  padding-left: 12px;
+}
+.cm-trip:hover,
+.cm-act:hover,
+.cm-trip:focus-visible,
+.cm-act:focus-visible {
+  background: rgb(var(--ov) / 0.12);
+  outline: none;
+}
+.cm-trip.on::before {
+  content: "✓";
+  position: absolute;
+  left: 11px;
+  top: 8px;
+  font-size: 13px;
+  color: var(--fg);
+}
+.cm-t {
+  display: block;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cm-s {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cm-empty {
+  padding: 6px 12px 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.cm-sep {
+  height: 1px;
+  margin: 6px 8px;
+  background: rgb(var(--ov) / 0.1);
+}
+.cm-me {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 6px;
+}
+.cm-me .av {
+  box-shadow: none;
+}
+
+/* Share dialog */
+.dialog.share-dlg {
+  width: min(430px, 100%);
+  text-align: left;
+  padding: 22px 22px 18px;
+}
+.share-dlg .sh-sub {
+  margin: 6px 0 14px;
+}
+.sh-list {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.sh-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 4px;
+  font-size: 14px;
+}
+.sh-list .av {
+  box-shadow: none;
+}
+.sh-e {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sh-r {
+  flex: none;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.sh-x {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--faint);
+  font-size: 17px;
+  line-height: 1;
+}
+.sh-x:hover {
+  background: rgb(var(--ov) / 0.12);
+  color: var(--red);
+}
+.sh-add {
+  display: flex;
+  gap: 8px;
+}
+.sh-add input {
+  flex: 1 1 auto;
+  min-width: 0;
+  font: inherit;
+  font-size: 14px;
+  color: var(--fg);
+  background: var(--field);
+  border: 0;
+  border-radius: 10px;
+  padding: 9px 12px;
+  outline: none;
+}
+.sh-add input:focus {
+  box-shadow: 0 0 0 2px var(--save);
+}
+.sh-add button {
+  flex: none;
+  padding: 9px 16px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.share-dlg .sh-note {
+  margin: 0;
+  font-size: 13px;
+}
+.share-dlg .sh-msg {
+  min-height: 1.4em;
+  margin: 10px 0 12px;
+  font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.share-dlg .sh-msg.bad {
+  color: var(--warn);
+}
+.sh-acts {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.sh-acts .sh-del {
+  margin-right: auto;
+  background: transparent;
+  color: var(--red);
+  font-weight: 500;
+  padding-left: 6px;
+  padding-right: 6px;
+}
+.sh-acts .sh-del.armed {
+  background: var(--red);
+  color: #fff;
+  padding-left: 14px;
+  padding-right: 14px;
+}
+@media (max-width: 480px) {
+  .sh-acts {
+    flex-wrap: wrap;
+  }
+}
+.fbtns .acct-btn[hidden] {
+  display: none;
+}

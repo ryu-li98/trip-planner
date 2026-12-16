@@ -78,6 +78,16 @@
 
   let S = blankTrip();
 
+  /* Online trips (cloud.js): while one is open, `cloud` holds it and edits sync instead of going to a file.
+     New block and place ids then carry a per-visit tag, so two people adding things at the same moment
+     can't make the same id. */
+  let cloud = null,
+    idTag = "";
+  const hooks = {};
+  function newId(prefix) {
+    return prefix + ++S.seq + idTag;
+  }
+
   const $ = (id) => document.getElementById(id);
 
   const sel = { d: -1, id: null };
@@ -189,7 +199,7 @@
         continue;
       }
       if (b.s < nb.s) out.push({ ...b, e: nb.s });
-      if (b.e > nb.e) out.push({ ...b, s: nb.e, id: b.s < nb.s ? "b" + ++S.seq : b.id });
+      if (b.e > nb.e) out.push({ ...b, s: nb.e, id: b.s < nb.s ? newId("b") : b.id });
     }
     out.push(nb);
     day.blocks = out.filter((b) => b.e - b.s > 0.01);
@@ -221,7 +231,7 @@
                 [Math.max(x, z), y],
               ].filter(([p, q]) => q - p >= 0.25),
         );
-      pieces.forEach(([x, y], k) => out.push({ ...h, s: x, e: y, id: k ? "b" + ++S.seq : h.id }));
+      pieces.forEach(([x, y], k) => out.push({ ...h, s: x, e: y, id: k ? newId("b") : h.id }));
     }
     d.blocks = out;
   }
@@ -264,7 +274,7 @@
               ].filter(([p, q]) => q - p >= 0.25),
         );
       }
-      pieces.forEach(([x, y], k) => out.push({ ...h, s: x, e: y, id: k ? "b" + ++S.seq : h.id }));
+      pieces.forEach(([x, y], k) => out.push({ ...h, s: x, e: y, id: k ? newId("b") : h.id }));
     }
     return { ok: true, blocks: out, moved };
   }
@@ -417,6 +427,7 @@
       })
       .join("");
     growAll();
+    if (hooks.rendered) hooks.rendered();
   }
 
   function dayCard(i) {
@@ -866,7 +877,7 @@
       d = S.days[i];
     if (!dr || !d) return;
     const nb = {
-      id: "b" + ++S.seq,
+      id: newId("b"),
       p: dr.p,
       s: dr.s,
       e: dr.e,
@@ -1072,7 +1083,7 @@
   function addPlace() {
     const used = new Set(S.places.map((p) => p.color.toLowerCase())),
       color = PALETTE.find((c) => !used.has(c)) || PALETTE[0],
-      id = "p" + ++S.seq;
+      id = newId("p");
     S.places.push({ id, name: "New place", color });
     return id;
   }
@@ -1246,7 +1257,7 @@
         .filter((x) => x.s < a)
         .pop(),
       p = near && !TRANSIT.has(near.p) ? "commute" : stays(d)[0] || defPlace(j);
-    const nb = { id: "b" + ++S.seq, p, s: a, e: b };
+    const nb = { id: newId("b"), p, s: a, e: b };
     apply(d, nb);
     sel.d = j;
     sel.id = nb.id;
@@ -2375,6 +2386,7 @@
   }
 
   function fileState() {
+    if (cloud) return cloud.status || "Online";
     return fileDirty
       ? fileName
         ? `Unsaved changes in ${fileName}`
@@ -2401,6 +2413,12 @@
 
   function save() {
     if (!dirty) return;
+    if (cloud) {
+      // online trip: hand the change to the sync (the local draft keeps your last offline trip)
+      dirty = false;
+      if (hooks.push) hooks.push();
+      return;
+    }
     try {
       localStorage.setItem(DRAFT, JSON.stringify({ S, fileName, fileDirty }));
     } catch (e) {}
@@ -2536,7 +2554,8 @@
     return T;
   }
 
-  function loadTrip(T, name, handle) {
+  function loadTrip(T, name, handle, keepCloud) {
+    if (cloud && !keepCloud) leaveCloud();
     drafts = {};
     msel.clear();
     S = T;
@@ -2697,6 +2716,11 @@
   document.addEventListener("click", (ev) => {
     const t = ev.target.closest("button");
     if (!t) return;
+    if (cloud && t.id === "f-save") {
+      if (hooks.share) hooks.share(t);
+      return;
+    }
+    if (t.id === "f-open" && hooks.open && hooks.open(t)) return;
     if (t.id === "f-save") {
       saveFile(false);
     } else if (t.id === "f-saveas") {
@@ -2723,7 +2747,8 @@
     const k = ev.key.toLowerCase();
     if (k === "s") {
       ev.preventDefault();
-      saveFile(ev.shiftKey);
+      if (cloud && !ev.shiftKey) setStatus("Online trips save on their own. Shift+Ctrl+S downloads a copy.");
+      else saveFile(ev.shiftKey);
     } else if (k === "o") {
       ev.preventDefault();
       $("f-open").click();
@@ -3104,6 +3129,147 @@
   } catch (e) {
     window.addEventListener("resize", measureHead);
   }
+
+
+  /* ===== 17. Bridge for online trips (cloud.js) ===== */
+
+  const SAVE_LABELS = { "f-save": "Save", "f-saveas": "Save as" };
+  function cloudButtons(on) {
+    $("f-save").textContent = on ? "Share" : SAVE_LABELS["f-save"];
+    $("f-saveas").textContent = on ? "Download" : SAVE_LABELS["f-saveas"];
+    $("f-saveas").title = on ? "Download a copy of this trip as a file" : "";
+    document.body.classList.toggle("online-trip", !!on);
+  }
+  function leaveCloud() {
+    if (hooks.leave) hooks.leave(JSON.stringify(S));
+    cloud = null;
+    idTag = "";
+    cloudButtons(false);
+  }
+
+  /* keep the day card at the top of the screen in place while the page is rebuilt underneath you */
+  function keepScroll(fn) {
+    const top = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--headh")) || 0;
+    let anchor = null,
+      off = 0;
+    for (const el of document.querySelectorAll(".day")) {
+      const r = el.getBoundingClientRect();
+      if (r.bottom > top + 4) {
+        anchor = el.id;
+        off = r.top;
+        break;
+      }
+    }
+    const sc = $("scroller"),
+      sx = sc ? sc.scrollLeft : 0,
+      sy = sc ? sc.scrollTop : 0;
+    fn();
+    const el = anchor && $(anchor);
+    if (el) window.scrollBy(0, el.getBoundingClientRect().top - off);
+    if (sc) {
+      sc.scrollLeft = sx;
+      sc.scrollTop = sy;
+    }
+  }
+
+  window.TripApp = {
+    hooks,
+    normalize,
+    blankTrip,
+    get state() {
+      return S;
+    },
+    json: () => JSON.stringify(S),
+    title: () => S.title || "My trip",
+    isOnline: () => !!cloud,
+    /* open an online trip */
+    enterCloud(meta, T) {
+      if (cloud) leaveCloud();
+      // set first, so loading it doesn't overwrite the local draft (your last offline trip)
+      cloud = { ...meta, status: "Online" };
+      idTag = "-" + Math.random().toString(36).slice(2, 5);
+      loadTrip(normalize(T), null, null, true);
+      cloudButtons(true);
+      resetHistory();
+      setStatus(fileState());
+    },
+    leaveCloud() {
+      if (cloud) leaveCloud();
+      setStatus(fileState());
+    },
+    /* go back to the trip that was open before (the local draft), e.g. after an online trip is deleted */
+    openLocalDraft() {
+      if (cloud) leaveCloud();
+      try {
+        const d = JSON.parse(localStorage.getItem(DRAFT) || "null");
+        if (d && d.S) {
+          loadTrip(normalize(d.S), d.fileName || null, null);
+          fileDirty = !!d.fileDirty;
+          setStatus(fileState());
+          return;
+        }
+      } catch (e) {}
+      loadTrip(blankTrip(), null, null);
+    },
+    meta: () => cloud,
+    setMeta(m) {
+      if (cloud) Object.assign(cloud, m);
+    },
+    setStatus(t, bad, hold) {
+      if (cloud && hold === undefined) cloud.status = t;
+      if (hold !== undefined || Date.now() >= msgHold) setStatus(t, bad, hold);
+    },
+    /* someone is typing, dragging or has a menu open: hold remote changes until they're done */
+    busy() {
+      const a = document.activeElement;
+      return !!(
+        drag ||
+        bd ||
+        pointerDown ||
+        pop ||
+        asking ||
+        (a && (isText(a) || (a.isContentEditable && a.closest && a.closest(".ed"))))
+      );
+    },
+    /* replace the trip with a merged version; `rebase(snapshot)` carries the same remote changes into the
+       undo history, so Ctrl+Z only takes back your own edits */
+    applyRemote(T, rebase) {
+      const before = JSON.stringify(S);
+      const next = JSON.stringify(T);
+      if (before === next) return false;
+      past = past.map(rebase);
+      future = future.map(rebase);
+      S = T;
+      last = next;
+      if (sel.id && !locate(sel.id)) sel.id = null;
+      if (sel.d >= S.days.length) sel.d = -1;
+      msel.clear();
+      flash = null;
+      keepScroll(renderAll);
+      if (sel.d >= 0) markDay(sel.d, false);
+      return true;
+    },
+    /* the day whose card is at the top of the screen (or the one picked on the schedule) */
+    viewDay() {
+      const top = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--headh")) || 0;
+      for (const el of document.querySelectorAll(".day")) {
+        if (el.getBoundingClientRect().bottom > top + 40) return +el.id.slice(4);
+      }
+      return sel.d >= 0 ? sel.d : 0;
+    },
+    dayLabel(i) {
+      const dt = dateOf(i);
+      return `Day ${i + 1} · ${DOW[dt.getUTCDay()]} ${MON[dt.getUTCMonth()]} ${dt.getUTCDate()}`;
+    },
+    goToDay(i) {
+      if (i >= 0 && i < S.days.length) markDay(i, true);
+    },
+    /* Open/New with the usual "unsaved changes?" check */
+    openFile: (btn) => guarded("open", btn),
+    saveFile,
+    fileName: () => fileName,
+    fileDirty: () => fileDirty,
+  };
 
   async function boot() {
     try {
