@@ -263,11 +263,12 @@ function onLeave(lastJ) {
   closeTrip(false, lastJ);
 }
 async function sendDetached(c, lJ) {
+  const B0 = c.baseJ; // the server version lJ was built on
   try {
     await runTransaction(db, async (tx) => {
       const s = await tx.get(c.ref);
       if (!s.exists()) return;
-      const M = mergeJ(c.baseJ, lJ, s.data().json);
+      const M = mergeJ(B0, lJ, s.data().json);
       tx.update(c.ref, {
         json: M,
         ...summary(M),
@@ -338,8 +339,11 @@ async function push() {
     c.again = true;
     return;
   }
-  const L0 = TA.json();
-  if (L0 === c.baseJ || L0 === c.sentJ) {
+  // what we're sending and the server version it was built on, captured together: a snapshot
+  // arriving during the save moves c.baseJ, and merging against that would undo someone's edit
+  const L0 = TA.json(),
+    B0 = c.baseJ;
+  if (L0 === B0 || L0 === c.sentJ) {
     if (!c.pendingJ) clearPending(c);
     status(onlineText(c));
     return;
@@ -352,7 +356,7 @@ async function push() {
     const [M, rev] = await runTransaction(db, async (tx) => {
       const s = await tx.get(c.ref);
       if (!s.exists()) throw Object.assign(new Error("deleted"), { code: "not-found" });
-      const M = mergeJ(c.baseJ, L0, s.data().json),
+      const M = mergeJ(B0, L0, s.data().json),
         rev = (s.data().rev || 0) + 1;
       tx.update(c.ref, { json: M, ...summary(M), rev, updatedAt: serverTimestamp(), updatedBy: me.email });
       return [M, rev];
