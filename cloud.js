@@ -157,6 +157,7 @@ function openTrip(id) {
     unsub: null,
     presUnsub: null,
     peers: [],
+    skew: 0,
     owner: "",
     members: [],
     opened: false,
@@ -415,9 +416,14 @@ function startPresence(c) {
       if (cur !== c) return;
       c.peers = [];
       qs.forEach((s) => {
-        if (s.id === me.email) return;
-        const d = s.data(),
-          at = d.at && d.at.toMillis ? d.at.toMillis() : Date.now();
+        const d = s.data();
+        if (s.id === me.email) {
+          // our own check-in, stamped by Google: how far this device's clock is from Google's
+          if (d.at && d.at.toMillis && !(s.metadata && s.metadata.hasPendingWrites))
+            c.skew = d.at.toMillis() - Date.now();
+          return;
+        }
+        const at = d.at && d.at.toMillis ? d.at.toMillis() : serverNow(c);
         c.peers.push({ email: s.id, name: d.name, photo: d.photo, day: d.day, at });
       });
       renderPeers();
@@ -438,9 +444,12 @@ window.addEventListener("pagehide", () => {
   if (cur && me) deleteDoc(doc(db, "trips", cur.id, "presence", me.email)).catch(() => {});
 });
 
+/* Google's time, worked out from our own check-in, so a fast or slow computer clock can't hide anyone */
+const serverNow = (c) => Date.now() + ((c && c.skew) || 0);
 function livePeers() {
   if (!cur) return [];
-  return cur.peers.filter((p) => Date.now() - p.at < 75000);
+  const now = serverNow(cur);
+  return cur.peers.filter((p) => now - p.at < 75000);
 }
 function avatar(p, cls) {
   const col = colorFor(p.email);
