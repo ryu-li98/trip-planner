@@ -2372,8 +2372,10 @@
     msgTimer = null;
   function setStatus(t, bad, hold) {
     const s = $("status");
-    s.textContent = t;
+    // the steady "saved / unsaved" state lives in the small indicator by the buttons; this line is for news
+    s.textContent = t === fileState() ? "" : t;
     s.classList.toggle("bad", !!bad);
+    renderSync();
     clearTimeout(msgTimer);
     if (hold === undefined) hold = t === fileState() ? 0 : bad ? 6000 : 4000;
     msgHold = hold ? Date.now() + hold : 0;
@@ -2383,6 +2385,33 @@
         if (msel.size) selStatus();
         else setStatus(fileState());
       }, hold);
+  }
+
+  /* the small save indicator left of the people: a cloud for online trips, a page for files */
+  const ICO = {
+    cloudOk: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18.5h10.2a4.2 4.2 0 0 0 .5-8.4A6 6 0 0 0 6.1 9.3 4.6 4.6 0 0 0 7 18.5Z"/><path d="m9.6 13.6 1.9 1.9 3.5-3.6"/></svg>`,
+    cloudBusy: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18.5h10.2a4.2 4.2 0 0 0 .5-8.4A6 6 0 0 0 6.1 9.3 4.6 4.6 0 0 0 7 18.5Z"/><path class="spin" d="M12 11.2v4.6M9.9 13.6 12 11.4l2.1 2.2"/></svg>`,
+    cloudOff: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18.5h10.2a4.2 4.2 0 0 0 .5-8.4A6 6 0 0 0 6.1 9.3 4.6 4.6 0 0 0 7 18.5Z"/><path d="M4 4l16 16"/></svg>`,
+    fileOk: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8Z"/><path d="M14 3.5V8h4.5"/><path d="m9.4 14 1.9 1.9 3.4-3.5"/></svg>`,
+    fileDirty: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8Z"/><path d="M14 3.5V8h4.5"/><circle class="dot" cx="12" cy="14.2" r="2.3" fill="currentColor" stroke="none"/></svg>`,
+  };
+  function renderSync() {
+    const el = $("sync");
+    if (!el) return;
+    const full = fileState();
+    let ico, label, cls;
+    if (cloud) {
+      if (/^Saving/.test(full)) [ico, label, cls] = [ICO.cloudBusy, "Saving…", "busy"];
+      else if (/Offline|Can't reach|access/.test(full)) [ico, label, cls] = [ICO.cloudOff, "Offline", "warn"];
+      else if (/^Opening/.test(full)) [ico, label, cls] = [ICO.cloudBusy, "Opening…", "busy"];
+      else [ico, label, cls] = [ICO.cloudOk, "Saved", ""];
+    } else if (fileDirty) [ico, label, cls] = [ICO.fileDirty, fileName ? "Unsaved" : "Not saved", "dirty"];
+    else if (fileName) [ico, label, cls] = [ICO.fileOk, "Saved", ""];
+    else [ico, label, cls] = [ICO.fileDirty, "Not saved", "dirty"];
+    el.className = "sync" + (cls ? " " + cls : "");
+    el.innerHTML = `${ico}<span>${label}</span>`;
+    el.title = full;
+    el.setAttribute("aria-label", full);
   }
 
   function fileState() {
@@ -2720,15 +2749,19 @@
       if (hooks.share) hooks.share(t);
       return;
     }
-    if (t.id === "f-open" && hooks.open && hooks.open(t)) return;
+    if (t.id === "f-more") {
+      moreMenu(t);
+      return;
+    }
+    if (t.id === "f-open" && hooks.open && hooks.open(visibleBtn(t))) return;
     if (t.id === "f-save") {
       saveFile(false);
     } else if (t.id === "f-saveas") {
       saveFile(true);
     } else if (t.id === "f-open") {
-      guarded("open", t);
+      guarded("open", visibleBtn(t));
     } else if (t.id === "f-new") {
-      guarded("new", t);
+      guarded("new", visibleBtn(t));
     } else if (t.id === "f-theme") {
       toggleTheme();
     }
@@ -3131,14 +3164,100 @@
   }
 
 
+  /* ===== 16b. Menus from the header (⋯, and cloud.js's trips and account menus) ===== */
+
+  /* New, Open and Save as are hidden buttons now; anything anchored to them uses the ⋯ button instead */
+  function visibleBtn(b) {
+    return b && b.getClientRects().length ? b : $("f-more");
+  }
+  const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+  const keys = (k, shift) => (MAC ? `${shift ? "⇧" : ""}⌘${k}` : `Ctrl+${shift ? "Shift+" : ""}${k}`);
+
+  let menu = null;
+  function openMenu(anchor, html, onPick, cls) {
+    closeMenu();
+    const m = document.createElement("div");
+    m.className = "pop cmenu" + (cls ? " " + cls : "");
+    m.setAttribute("role", "menu");
+    m.innerHTML = html;
+    document.body.appendChild(m);
+    const r = anchor.getBoundingClientRect(),
+      w = m.offsetWidth;
+    m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + "px";
+    m.style.top = r.bottom + 8 + "px";
+    m.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-m]");
+      if (b) onPick(b.dataset.m, b);
+    });
+    menu = { el: m, anchor };
+    anchor.setAttribute("aria-expanded", "true");
+    const first = m.querySelector("[data-m]");
+    if (first) first.focus({ preventScroll: true });
+  }
+  function closeMenu(refocus) {
+    if (!menu) return;
+    menu.el.remove();
+    menu.anchor.setAttribute("aria-expanded", "false");
+    if (refocus) menu.anchor.focus();
+    menu = null;
+  }
+  document.addEventListener(
+    "pointerdown",
+    (ev) => {
+      if (menu && !menu.el.contains(ev.target) && !menu.anchor.contains(ev.target)) closeMenu();
+    },
+    true,
+  );
+  document.addEventListener(
+    "keydown",
+    (ev) => {
+      if (!menu) return;
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        closeMenu(true);
+      } else if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+        const items = [...menu.el.querySelectorAll("[data-m]")],
+          i = items.indexOf(document.activeElement);
+        ev.preventDefault();
+        items[(i + (ev.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus();
+      }
+    },
+    true,
+  );
+  window.addEventListener("resize", () => closeMenu());
+  window.addEventListener("scroll", () => menu && !menu.el.matches(":hover") && closeMenu(), { passive: true });
+
+  function moreMenu(btn) {
+    if (menu && menu.anchor === btn) return closeMenu();
+    const item = (m, label, k) =>
+      `<button type="button" class="cm-act" data-m="${m}" role="menuitem"><span>${label}</span><kbd>${k}</kbd></button>`;
+    openMenu(
+      btn,
+      item("new", "New trip", keys("N")) +
+        item("open", "Open…", keys("O")) +
+        `<div class="cm-sep"></div>` +
+        item("saveas", cloud ? "Download a copy" : "Save as…", keys("S", true)),
+      (m) => {
+        closeMenu();
+        if (m === "new") guarded("new", btn);
+        else if (m === "open") {
+          if (!(hooks.open && hooks.open(btn))) guarded("open", btn);
+        } else if (m === "saveas") saveFile(true);
+      },
+      "more-menu",
+    );
+  }
+
   /* ===== 17. Bridge for online trips (cloud.js) ===== */
 
-  const SAVE_LABELS = { "f-save": "Save", "f-saveas": "Save as" };
+  const SHARE_ICO = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.3"/><path d="M3.5 19.5a5.5 5.5 0 0 1 11 0"/><path d="M16 5.2a3.3 3.3 0 0 1 0 6M17.8 14.4a5.5 5.5 0 0 1 2.7 5.1"/></svg>`;
   function cloudButtons(on) {
-    $("f-save").textContent = on ? "Share" : SAVE_LABELS["f-save"];
-    $("f-saveas").textContent = on ? "Download" : SAVE_LABELS["f-saveas"];
-    $("f-saveas").title = on ? "Download a copy of this trip as a file" : "";
+    $("f-save").innerHTML = on ? `${SHARE_ICO}<span>Share</span>` : "Save";
+    $("f-save").classList.toggle("share-btn", !!on);
+    $("f-saveas").textContent = on ? "Download" : "Save as";
     document.body.classList.toggle("online-trip", !!on);
+    renderSync();
   }
   function leaveCloud() {
     if (hooks.leave) hooks.leave(JSON.stringify(S));
@@ -3265,7 +3384,11 @@
       if (i >= 0 && i < S.days.length) markDay(i, true);
     },
     /* Open/New with the usual "unsaved changes?" check */
-    openFile: (btn) => guarded("open", btn),
+    openFile: (btn) => guarded("open", visibleBtn(btn)),
+    openMenu,
+    closeMenu,
+    menuAnchor: () => menu && menu.anchor,
+    shown: visibleBtn,
     saveFile,
     fileName: () => fileName,
     fileDirty: () => fileDirty,

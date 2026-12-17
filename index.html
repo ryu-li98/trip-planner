@@ -27,16 +27,25 @@
             <input id="ttl" class="ttl" type="text" aria-label="Trip name" placeholder="Trip name" />
           </h1>
           <div class="fbtns">
-            <span class="peers" id="peers" hidden aria-label="Also here"></span>
-            <button type="button" id="f-acct" class="acct-btn" hidden>Sign in</button>
-            <button type="button" id="f-theme" class="theme-btn" aria-label="Switch to light mode" title="Switch to light mode">
-                <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2" /><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" /></svg>
-                <svg class="moon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.2 14.6A8.4 8.4 0 0 1 9.4 3.8a8.6 8.6 0 1 0 10.8 10.8Z" /></svg>
-              </button>
-              <button type="button" id="f-new">New</button>
-            <button type="button" id="f-open">Open</button>
+            <span class="sync" id="sync" aria-live="polite"></span>
+            <span class="people">
+              <span class="peers" id="peers" hidden aria-label="Also here"></span>
+              <button type="button" id="f-acct" class="acct-btn" hidden>Sign in</button>
+            </span>
             <button type="button" id="f-save" class="primary">Save</button>
-            <button type="button" id="f-saveas">Save as</button>
+            <button type="button" id="f-more" class="more-btn" aria-label="More: new, open, save as" title="New, open, save as" aria-haspopup="menu" aria-expanded="false">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.9" /><circle cx="12" cy="12" r="1.9" /><circle cx="18.5" cy="12" r="1.9" /></svg>
+            </button>
+            <button type="button" id="f-theme" class="theme-btn" aria-label="Switch to light mode" title="Switch to light mode">
+              <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2" /><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" /></svg>
+              <svg class="moon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.2 14.6A8.4 8.4 0 0 1 9.4 3.8a8.6 8.6 0 1 0 10.8 10.8Z" /></svg>
+            </button>
+            <!-- New, Open and Save as live in the ⋯ menu; these stay for the keyboard shortcuts -->
+            <span hidden>
+              <button type="button" id="f-new" tabindex="-1">New</button>
+              <button type="button" id="f-open" tabindex="-1">Open</button>
+              <button type="button" id="f-saveas" tabindex="-1">Save as</button>
+            </span>
             <input type="file" id="f-input" accept=".json,application/json" hidden />
           </div>
           <div class="ctl1">

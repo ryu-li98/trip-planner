@@ -475,57 +475,9 @@ function renderPeers() {
   }
 }
 
-/* ---------- menus (same look as the app's dropdowns) ---------- */
-let menu = null;
-function openMenu(anchor, html, onClick, cls) {
-  closeMenu();
-  const m = document.createElement("div");
-  m.className = "pop cmenu" + (cls ? " " + cls : "");
-  m.setAttribute("role", "menu");
-  m.innerHTML = html;
-  document.body.appendChild(m);
-  const r = anchor.getBoundingClientRect(),
-    w = m.offsetWidth,
-    x = Math.max(8, Math.min(innerWidth - w - 8, r.right - w));
-  m.style.left = x + "px";
-  m.style.top = r.bottom + 8 + "px";
-  m.addEventListener("click", (ev) => {
-    const b = ev.target.closest("[data-m]");
-    if (b) onClick(b.dataset.m, b);
-  });
-  menu = { el: m, anchor };
-  anchor.setAttribute("aria-expanded", "true");
-  const first = m.querySelector("[data-m]");
-  if (first) first.focus({ preventScroll: true });
-}
-function closeMenu(refocus) {
-  if (!menu) return;
-  menu.el.remove();
-  menu.anchor.setAttribute("aria-expanded", "false");
-  if (refocus) menu.anchor.focus();
-  menu = null;
-}
-document.addEventListener(
-  "pointerdown",
-  (ev) => {
-    if (menu && !menu.el.contains(ev.target) && !menu.anchor.contains(ev.target)) closeMenu();
-  },
-  true,
-);
-document.addEventListener("keydown", (ev) => {
-  if (!menu) return;
-  if (ev.key === "Escape") {
-    ev.preventDefault();
-    closeMenu(true);
-  } else if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
-    const items = [...menu.el.querySelectorAll("[data-m]")],
-      i = items.indexOf(document.activeElement);
-    ev.preventDefault();
-    items[(i + (ev.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus();
-  }
-});
-window.addEventListener("resize", () => closeMenu());
-window.addEventListener("scroll", () => closeMenu(), { passive: true });
+/* ---------- menus (the app's dropdowns) ---------- */
+const openMenu = (...a) => TA.openMenu(...a),
+  closeMenu = (r) => TA.closeMenu(r);
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 function range(t) {
@@ -569,7 +521,7 @@ function openTripsMenu(btn) {
       if (!cur || cur.id !== id) openTrip(id);
     } else if (m === "upload") putOnline();
     else if (m === "file") TA.openFile(btn);
-  });
+  }, "trips-menu");
 }
 
 function openAcctMenu(btn) {
@@ -842,7 +794,8 @@ TA.hooks.rendered = () => renderPeers();
 TA.hooks.share = (btn) => openShare(btn);
 TA.hooks.open = (btn) => {
   if (!me) return false;
-  if (menu && menu.anchor === btn) closeMenu();
+  btn = TA.shown(btn);
+  if (TA.menuAnchor() === btn && document.querySelector(".cmenu.trips-menu")) closeMenu();
   else openTripsMenu(btn);
   return true;
 };
@@ -851,7 +804,7 @@ document.addEventListener("click", (ev) => {
   const b = ev.target.closest("button");
   if (!b) return;
   if (b.id === "f-acct") {
-    if (menu && menu.anchor === b) return closeMenu();
+    if (TA.menuAnchor() === b) return closeMenu();
     me ? openAcctMenu(b) : signIn();
   } else if (b.dataset.peer) {
     const p = livePeers().find((x) => x.email === b.dataset.peer);
